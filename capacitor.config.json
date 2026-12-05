@@ -1,0 +1,10 @@
+{
+  "appId": "com.cvstudio.mikoai",
+  "appName": "MIKO AI",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+  }
+}
