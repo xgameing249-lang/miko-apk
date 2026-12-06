@@ -170,6 +170,16 @@ input[type=color]{height:28px;padding:1px}
 #gp .gvv{background:#111;border:1px solid #3a3a3a;border-radius:4px;padding:2px 4px;text-decoration:none;color:#9fd0ff;min-width:46px}
 #gp .gwheel input{width:104px}
 #fxp .pr{grid-template-columns:16px 62px 1fr 50px}
+.rqt{background:#161616;border:1px solid #333;border-radius:8px;margin:8px 0;text-align:left}
+.rqt div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-bottom:1px solid #262626;font-size:12px}
+.rqt div:last-child{border:0}.rqt span{color:#9a9a9a}.rqt b{color:#e8e8e8;text-align:right;word-break:break-all}
+.rqf{display:grid;gap:8px;text-align:left}.rqf label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:#aaa}
+.rqf select,.rqf input[type=text],.rqf input:not([type]){background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:6px;min-width:150px;max-width:60%}
+.rqf .rqc{justify-content:flex-start}
+.rqi{display:flex;justify-content:space-between;font-size:13px;margin:6px 0}.rqi span{color:#22d3ee}
+.rqm,.rqn{font-size:11px;color:#999;margin:4px 0}
+.rqpri,.rqb{background:linear-gradient(90deg,#8b5cf6,#22d3ee);color:#fff!important;border:0;font-weight:700}
+.rqb{display:block;margin:10px 0 8px;padding:10px;border-radius:8px;text-decoration:none;font-size:14px}
 </style></head><body>
 <div id="cvScr"><img id="cvImg" src="cover.jpg" alt="" onerror="this.style.display='none'"><div class="cvR"><div class="cvL">MIKO AI</div><div class="cvS">AI Video Editor</div><button id="cvDl">📲 Download App</button><button id="cvGo">▶ Start Editing</button><div id="cvMsg"></div></div></div>
 <div id="splash"><div class="a">M</div><div class="n">MIKO AI</div><div class="b"><i></i></div><small id="sst">Initializing...</small><a href="https://instagram.com/cv_edits_mh" target="_blank">@cv_edits_mh</a></div>
@@ -390,32 +400,69 @@ function updatePh(){
 function frame(now){
  if(playing){t=t0+(now-wall0)/1000;const cd=compDur();if(t>=cd){if(loopOn&&!exporting){t=0;t0=0;wall0=now}else{t=cd;stop()}}}
  syncMedia();draw();updatePh();if(window.GRADE&&GRADE.tick)GRADE.tick(now);if(exporting&&exTrack&&exTrack.requestFrame){try{exTrack.requestFrame()}catch(e){}}
- if(exporting){const p=Math.min(100,t/compDur()*100),f=$('#pf');if(f){f.style.width=p+'%';$('#pt').textContent=Math.round(p)+'%'}}
+ if(exporting)rqTick();
  if(now-lastP>120){lastP=now;if(playing||dirty){dirty=false;refs.forEach(f=>f())}}
  requestAnimationFrame(frame)}
 
 /* ---------- export ---------- */
+/* ---------- export: Render Queue (After Effects style) ---------- */
+let rqT0=0,rqUrl=null,rqInfo=null;
+function rqFmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function rqTick(){const d=compDur(),p=Math.min(100,t/d*100),f=$('#pf');if(!f)return;f.style.width=p+'%';$('#pt').textContent=Math.round(p)+'%';const m=$('#rqm');if(m)m.textContent='Elapsed '+rqFmt((performance.now()-rqT0)/1000)+' · Remaining ~'+rqFmt(Math.max(0,d-t))+' · Time '+t.toFixed(1)+' / '+d.toFixed(1)+'s'}
 function finishExport(){exporting=false;setTimeout(()=>{try{rec.stop()}catch(e){}},250)}
 async function doExport(){
  if(!layers.length)return toast('Pehle layers add karo');
  if(!window.MediaRecorder)return toast('Is browser me export support nahi');
+ stop();
+ const dur=compDur(),hasA=layers.some(isMedia);
+ const strip=x=>x.replace(/,mp4a[^,]*|,opus/,'');
+ const FM=[['mp4','MP4 (H.264)',['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4']],['webm','WebM (VP9)',['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']]].filter(f=>f[2].some(x=>MediaRecorder.isTypeSupported(strip(x))));
+ if(!FM.length)return toast('Is device par export support nahi');
+ const QS=[['Low · 3 Mbps',3],['Medium · 6 Mbps',6],['High HD · 12 Mbps',12],['Ultra · 20 Mbps',20]];
+ let sv={};try{sv=JSON.parse(localStorage.getItem('miko_rq')||'{}')}catch(e){}
+ const d=new Date(),p2=n=>String(n).padStart(2,'0');
+ const nm0='MIKO_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes());
+ showModal('<h3>🎬 Render Queue</h3><div class="rqt"><div><span>Composition</span><b>'+comp.w+' × '+comp.h+'</b></div><div><span>Length</span><b>'+rqFmt(dur)+' ('+dur.toFixed(1)+'s)</b></div><div><span>Layers</span><b>'+layers.length+'</b></div></div>'
+ +'<div class="rqf"><label>Output Module<select id="rqF">'+FM.map(f=>'<option value="'+f[0]+'">'+f[1]+'</option>').join('')+'</select></label>'
+ +'<label>Quality<select id="rqQ">'+QS.map((q,i)=>'<option value="'+i+'">'+q[0]+'</option>').join('')+'</select></label>'
+ +'<label>Frame rate<select id="rqR"><option>24</option><option>30</option><option>60</option></select></label>'
+ +(hasA?'<label class="rqc"><input type="checkbox" id="rqA" checked> Audio shamil karo</label>':'')
+ +'<label>Output To<input id="rqN" value="'+nm0+'"></label></div>'
+ +'<p class="rqn" id="rqE"></p><button id="rqGo" class="rqpri">▶ Render</button> <button id="rqX">Cancel</button>');
+ $('#rqF').value=FM.some(f=>f[0]===sv.f)?sv.f:FM[0][0];$('#rqQ').value=sv.q!=null?sv.q:2;$('#rqR').value=sv.r||'30';
+ const est=()=>{const mb=QS[+$('#rqQ').value][1]*dur/8;$('#rqE').textContent='Andaaza file size: ~'+(mb<1?'<1':mb.toFixed(mb<10?1:0))+' MB'};
+ $('#rqQ').onchange=est;est();
+ $('#rqX').onclick=closeModal;
+ $('#rqGo').onclick=()=>{const o={f:$('#rqF').value,q:+$('#rqQ').value,r:+$('#rqR').value,a:$('#rqA')?$('#rqA').checked:false,n:($('#rqN').value||nm0).replace(/[^\w\- ]+/g,'').trim()||nm0};try{localStorage.setItem('miko_rq',JSON.stringify({f:o.f,q:o.q,r:String(o.r)}))}catch(e){}startRender(o,FM,QS)}
+}
+async function startRender(o,FM,QS){
  ensureAC();if(ac){try{await Promise.race([ac.resume(),new Promise(r=>setTimeout(r,500))])}catch(e){}}stop();
- const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
- const wantA=!!(ac&&ac.state==='running'&&layers.some(isMedia));const mt=(wantA?types:types.map(x=>x.replace(/,mp4a[^,]*|,opus/,''))).find(x=>MediaRecorder.isTypeSupported(x));
- const st=cv.captureStream(30);exTrack=st.getVideoTracks()[0]||null;if(expDest&&ac&&ac.state==='running'&&layers.some(isMedia))expDest.stream.getAudioTracks().forEach(tr=>st.addTrack(tr));
+ const fm=FM.find(f=>f[0]===o.f)||FM[0];
+ const wantA=!!(o.a&&ac&&ac.state==='running'&&layers.some(isMedia));
+ const mt=fm[2].map(x=>wantA?x:strip0(x)).find(x=>MediaRecorder.isTypeSupported(x));
+ const st=cv.captureStream(o.r);exTrack=st.getVideoTracks()[0]||null;
+ if(wantA&&expDest)expDest.stream.getAudioTracks().forEach(tr=>st.addTrack(tr));
  const chunks=[];expCancel=false;
- try{rec=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:6000000}:{})}catch(e){return toast('Export start nahi hua')}
+ try{rec=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:QS[o.q][1]*1000000}:{})}catch(e){return toast('Export start nahi hua')}
  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const fr=compDur();
  rec.onstop=()=>{
   if(expCancel){closeModal();return}
-  const type=(rec.mimeType||'video/webm').split(';')[0],blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob),ext=type.indexOf('mp4')>=0?'mp4':'webm';
-  showModal('<h3>✅ Render ho gaya</h3><video controls playsinline src="'+url+'" style="width:100%;max-height:50vh;background:#000"></video><p><a class="dl" download="miko_export.'+ext+'" href="'+url+'">⬇ Download miko_export.'+ext+'</a></p><button id="mclose">Close</button>');
-  $('#mclose').onclick=closeModal};
- exporting=true;
- showModal('<h3>🎬 Rendering...</h3><div class="pbar"><i id="pf"></i></div><p id="pt">0%</p><p>Screen on rakho, app mat badlo</p><button id="pc">✖ Cancel</button>');
+  const type=(rec.mimeType||'video/webm').split(';')[0],blob=new Blob(chunks,{type}),ext=type.indexOf('mp4')>=0?'mp4':'webm',fname=o.n+'.'+ext;
+  if(rqUrl)try{URL.revokeObjectURL(rqUrl)}catch(e){}
+  const url=rqUrl=URL.createObjectURL(blob),mb=blob.size/1048576;
+  showModal('<h3>✅ Render complete</h3><div class="rqt"><div><span>File</span><b>'+fname+'</b></div><div><span>Format</span><b>'+fm[1]+(wantA?' + audio':'')+'</b></div><div><span>Size</span><b>'+mb.toFixed(mb<10?2:1)+' MB</b></div><div><span>Length</span><b>'+rqFmt(fr)+'</b></div><div><span>Resolution</span><b>'+comp.w+' × '+comp.h+' @ '+o.r+'fps</b></div><div><span>Render time</span><b>'+rqFmt((performance.now()-rqT0)/1000)+'</b></div></div>'
+  +'<a class="rqb" id="rqdl" download="'+fname+'" href="'+url+'">💾 Save / Share</a>'
+  +'<button id="rqpv">▶ Preview</button> <button id="rqag">🔁 Render again</button> <button id="mclose">Close</button><div id="rqpw"></div>');
+  $('#rqpv').onclick=()=>{const w=$('#rqpw');if(w.firstChild){w.innerHTML='';$('#rqpv').textContent='▶ Preview';return}const v=document.createElement('video');v.controls=true;v.playsInline=true;v.src=url;v.style.cssText='width:100%;max-height:40vh;background:#000;margin-top:10px;border-radius:6px';w.appendChild(v);$('#rqpv').textContent='⏹ Preview band';v.play().catch(()=>{})};
+  $('#rqag').onclick=doExport;$('#mclose').onclick=closeModal};
+ exporting=true;rqT0=performance.now();
+ showModal('<h3>🎬 Render Queue</h3><div class="rqi"><b>'+o.n+'.'+fm[0]+'</b><span>Rendering</span></div><div class="pbar"><i id="pf"></i></div><p id="pt">0%</p><p class="rqm" id="rqm">Elapsed 0:00</p><p class="rqn">Screen on rakho, app mat badlo</p><button id="pc">✖ Cancel</button>');
  $('#pc').onclick=()=>{expCancel=true;exporting=false;stop();try{rec.stop()}catch(e){}};
  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
  t=0;rec.start(500);play()}
+function strip0(x){return x.replace(/,mp4a[^,]*|,opus/,'')}
+
 
 /* ---------- edit actions ---------- */
 function split(){
@@ -615,7 +662,7 @@ fitComp();renderTL();buildPanel();buildProject();buildPresets();
 requestAnimationFrame(frame);
 const msgs=['Initializing...','Loading effects...','Loading plugins...','Ready'];let mi=0;
 const iv=setInterval(()=>{mi=Math.min(mi+1,msgs.length-1);const e=$('#sst');if(e)e.textContent=msgs[mi]},500);
-setTimeout(()=>{clearInterval(iv);const s=$('#splash');s.style.opacity=0;setTimeout(()=>{s.remove();fitPreview()},500)},2400);
+setTimeout(()=>{clearInterval(iv);const s=$('#splash');s.style.opacity=0;setTimeout(()=>{s.remove();fitPreview()},500)},(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()?4500:2400));
 })();
 </script><script>/*COVER*/
 (function(){

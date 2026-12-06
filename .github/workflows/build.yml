@@ -40,6 +40,8 @@ jobs:
           p='android/app/src/main/res/values/styles.xml'
           s=open(p).read()
           s=s.replace('<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">','<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>')
+          if 'NoActionBarLaunch' in s and 'windowSplashScreenBackground' not in s:
+              s=re.sub(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)',r'\1\n        <item name="windowSplashScreenBackground">#05050c</item>',s,count=1)
           open(p,'w').write(s)
           g='android/app/build.gradle'
           t=open(g).read()
