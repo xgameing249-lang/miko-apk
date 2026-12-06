@@ -44,6 +44,7 @@ var d=document.createElement('div');d.id='cvIn';
 d.innerHTML='<div class="m"><span class="c1">C</span><span class="c2">V</span><i class="fl"></i><i class="rg"></i></div><div class="s">STUDIO</div><div class="l"></div><div class="p">PRESENTS</div><div class="sw"></div><small>@cv_edits_mh</small>';
 for(var k=0;k<18;k++){var q=document.createElement('i');q.className='sp';q.style.left=(Math.random()*100)+'%';q.style.bottom='-8px';q.style.background=['#a78bfa','#22d3ee','#f472b6'][k%3];q.style.animationDuration=(2+Math.random()*2)+'s';q.style.animationDelay=(Math.random()*1.4)+'s';d.appendChild(q)}
 document.body.appendChild(d);
+try{if(window.MKSFX){MKSFX.intro();MKSFX.miko(2.45)}}catch(e){}
 setTimeout(function(){d.classList.add('out');if(sp)sp.classList.remove('hold')},2450);
 setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},3050);
 })();
