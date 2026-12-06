@@ -294,6 +294,7 @@ const kbase=(L,k)=>k.slice(0,3)==='fx.'?(L.fx[k.slice(3)]??FXD[k.slice(3)]):L.p[
 const kput=(L,k,v)=>{if(k.slice(0,3)==='fx.')L.fx[k.slice(3)]=v;else L.p[k]=v};
 function setProp(L,k,v){
  if(L.kf[k]&&L.kf[k].length){const a=L.kf[k],tt=tq();let e=a.find(x=>Math.abs(x.t-tt)<1e-3);if(e)e.v=v;else{a.push({t:tt,v});a.sort((x,y)=>x.t-y.t)}}
+ else if(L.kfa&&L.kfa.length){const tt=tq(),o=kbase(L,k),a=L.kf[k]=[];L.kfa.forEach(x=>{if(Math.abs(x-tt)>1e-3)a.push({t:x,v:o})});a.push({t:tt,v});a.sort((x,y)=>x.t-y.t);L.kfo=true}
  else kput(L,k,v)}
 function toggleSW(L,k){
  if(L.kf[k]&&L.kf[k].length){kput(L,k,val(L,k,t));delete L.kf[k]}
@@ -564,7 +565,7 @@ function mkRow(parent,o,L){
  const upd=()=>{const v=o.get();r.value=v;u.textContent=q2(v)+(o.unit||'');if(sw)sw.classList.toggle('on',!!(L.kf[o.kf]&&L.kf[o.kf].length))};
  r.onpointerdown=()=>pushHist();
  r.oninput=()=>{o.set(+r.value);u.textContent=q2(+r.value)+(o.unit||'')};
- r.onchange=()=>{if(o.after)o.after();if(o.kf)renderTL()};
+ r.onchange=()=>{if(o.after)o.after();if(o.kf){renderTL();upd()}};
  u.onclick=()=>{const s=prompt(o.label,q2(o.get()));if(s!==null&&s!==''&&!isNaN(+s)){pushHist();o.set(+s);upd();if(o.after)o.after();if(o.kf)renderTL()}};
  if(sw)sw.onclick=()=>{pushHist();toggleSW(L,o.kf);upd();renderTL()};
  refs.push(upd);upd();parent.appendChild(d)}
@@ -664,7 +665,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 /* ---------- init ---------- */
 addEventListener('resize',fitPreview);addEventListener('orientationchange',()=>setTimeout(fitPreview,300));
 if(window.ResizeObserver)new ResizeObserver(fitPreview).observe($('#pv'));
-window.ED={layers:()=>layers,cv,ctx,pushHist,getSel,markDirty:()=>{dirty=true},toast,t:()=>t,tc,seek,play,stop,isPlaying:()=>playing,compDur,media:()=>media,comp:()=>comp,newLayer,ensureEl,renderTL,buildPanel,showModal,closeModal,FXD,FXL,PRE,COL,DEF,FPS,setSel:id=>{sel=id},setComp,val,pps:()=>pps,LW,TRK,tq,toggleSW,FPS,fitPreview,snap:()=>({v:1,comp:{...comp},uid,mid,layers:JSON.parse(JSON.stringify(layers)),media:Object.values(media).map(m=>({id:m.id,name:m.name,type:m.type,dur:m.dur,w:m.w,h:m.h}))}),files:()=>Object.values(media).map(m=>({id:m.id,file:m.file})),reset:c=>{stop();Object.values(els).forEach(e=>{try{e.pause&&e.pause()}catch(x){}});els={};Object.values(media).forEach(m=>{try{URL.revokeObjectURL(m.url)}catch(x){}});media={};layers=[];sel=null;uid=1;mid=1;hist=[];rdo=[];t=0;if(c)comp={w:c.w,h:c.h};fitComp();renderTL();buildPanel();buildProject();dirty=true},load:(st,blobs)=>{ED.reset(st.comp);(st.media||[]).forEach(m=>{const b=blobs[m.id];if(b)media[m.id]={...m,url:URL.createObjectURL(b),file:b}});layers=st.layers||[];uid=st.uid||1;mid=st.mid||1;layers.forEach(L=>{try{ensureEl(L)}catch(e){}});sel=null;fitComp();renderTL();buildPanel();buildProject();dirty=true}};
+window.ED={layers:()=>layers,cv,ctx,pushHist,getSel,markDirty:()=>{dirty=true},toast,t:()=>t,tc,seek,play,stop,isPlaying:()=>playing,compDur,media:()=>media,comp:()=>comp,newLayer,ensureEl,renderTL,buildPanel,showModal,closeModal,FXD,FXL,PRE,COL,DEF,FPS,setSel:id=>{sel=id},setComp,val,pps:()=>pps,LW,TRK,tq,toggleSW,FPS,fitPreview,kput,kbase,snap:()=>({v:1,comp:{...comp},uid,mid,layers:JSON.parse(JSON.stringify(layers)),media:Object.values(media).map(m=>({id:m.id,name:m.name,type:m.type,dur:m.dur,w:m.w,h:m.h}))}),files:()=>Object.values(media).map(m=>({id:m.id,file:m.file})),reset:c=>{stop();Object.values(els).forEach(e=>{try{e.pause&&e.pause()}catch(x){}});els={};Object.values(media).forEach(m=>{try{URL.revokeObjectURL(m.url)}catch(x){}});media={};layers=[];sel=null;uid=1;mid=1;hist=[];rdo=[];t=0;if(c)comp={w:c.w,h:c.h};fitComp();renderTL();buildPanel();buildProject();dirty=true},load:(st,blobs)=>{ED.reset(st.comp);(st.media||[]).forEach(m=>{const b=blobs[m.id];if(b)media[m.id]={...m,url:URL.createObjectURL(b),file:b}});layers=st.layers||[];uid=st.uid||1;mid=st.mid||1;layers.forEach(L=>{try{ensureEl(L)}catch(e){}});sel=null;fitComp();renderTL();buildPanel();buildProject();dirty=true}};
 fitComp();renderTL();buildPanel();buildProject();buildPresets();
 requestAnimationFrame(frame);
 const msgs=['Initializing...','Loading effects...','Loading plugins...','Ready'];let mi=0;
@@ -2315,6 +2316,40 @@ addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
  else if(k==='j'||k==='J')jump(-1);else if(k==='k'||k==='K')jump(1);
  else if(k==='u'||k==='U'){const L=getL();if(L){L.kfo=!L.kfo;ED.renderTL()}}});
 window.KFE={open:openGraph,close:closeGraph,setInterp,KF,fit,hits:()=>hits,rect:()=>cvs.getBoundingClientRect()};
+
+/* ---------- CapCut jaisa ◆ Keyframe (auto-key) ---------- */
+function anchorToggle(){
+ const L=getL();if(!L)return ED.toast('Pehle layer select karo');
+ const tt=ED.tq();L.kfa=L.kfa||[];const i=L.kfa.findIndex(x=>Math.abs(x-tt)<1e-3);ED.pushHist();
+ if(i>=0){L.kfa.splice(i,1);keyedProps(L).forEach(k=>{const e=atT(L.kf[k]);if(e){if(L.kf[k].length===1)ED.kput(L,k,e.v);L.kf[k]=L.kf[k].filter(x=>x!==e);KF.sel.delete(e);if(!L.kf[k].length)delete L.kf[k]}});ED.toast('Keyframe hata diya')}
+ else{L.kfa.push(tt);keyedProps(L).forEach(k=>{if(!atT(L.kf[k])){L.kf[k].push({t:tt,v:ED.val(L,k,tt)});L.kf[k].sort((p,q)=>p.t-q.t)}});L.kfo=true;ED.toast('◆ Keyframe lag gaya. Ab dusre time par jao aur koi bhi slider badlo (Blur, Scale...). Apne aap keyframe ban jayega')}
+ refresh(true);updBtn()}
+const kb=document.createElement('button');kb.id='bkf';kb.textContent='◆ Keyframe';kb.title='CapCut jaisa keyframe: ◆ lagao, dusre time par slider badlo';
+const cmpB=$('#bcmp');cmpB.parentNode.insertBefore(kb,cmpB);kb.onclick=anchorToggle;
+const css2=document.createElement('style');css2.textContent='#bkf{background:#2a2a2a;color:#ffd23f;font-weight:700}#bkf.on{background:#ffd23f;color:#000}';document.head.appendChild(css2);
+function updBtn(){const L=getL();kb.classList.toggle('on',!!(L&&(L.kfa||[]).some(x=>Math.abs(x-ED.tq())<1e-3)))}
+setInterval(updBtn,250);
+/* ---------- Transition presets ---------- */
+const TR=[['blur','🌫 Blur pulse','fx.blur',0,30],['zoom','🔍 Zoom punch','scale',100,135],['fade','🌑 Fade dip','opacity',100,0],['flash','💡 Flash','fx.bright',100,190],['rgb','🌈 RGB glitch','fx.rgb',0,60],['spin','🌀 Spin','rot',0,360],['shake','📳 Shake','x',0,40]];
+function applyTrans(kind,dur){
+ const L=getL();if(!L)return ED.toast('Pehle layer select karo');const T=TR.find(x=>x[0]===kind);if(!T)return;
+ const c=ED.tq(),h=dur/2,t0=Math.max(0,c-h),t1=c+h,k=T[2];
+ const base=(()=>{const a=L.kf[k];return a&&a.length?ED.val(L,k,t0):ED.kbase(L,k)})();
+ ED.pushHist();const a=L.kf[k]||(L.kf[k]=[]);
+ const keys=kind==='spin'?[[t0,base],[t1,base+360]]:kind==='shake'?[[t0,base],[t0+dur*.2,base+T[4]],[t0+dur*.4,base-T[4]],[t0+dur*.6,base+T[4]*.7],[t0+dur*.8,base-T[4]*.7],[t1,base]]:kind==='fade'?[[t0,base],[c,T[4]],[t1,base]]:kind==='blur'||kind==='rgb'||kind==='flash'?[[t0,base],[c,T[4]],[t1,base]]:[[t0,base],[c,base*T[4]/100],[t1,base]];
+ keys.forEach(([tt,v],i)=>{tt=Math.round(tt*FPS)/FPS;const j=a.findIndex(x=>Math.abs(x.t-tt)<1e-3);if(j>=0)a.splice(j,1);const n={t:tt,v};if(kind!=='shake'){n.m='b';n.mi='b';n.o=[.3333,0];n.n=[.6667,1]}a.push(n)});
+ a.sort((p,q)=>p.t-q.t);L.kfo=true;KF.prop=L.id+'|'+k;
+ ED.toast(T[1]+' lag gaya ('+dur.toFixed(1)+'s)');refresh(true);ED.closeModal()}
+function transDlg(){
+ const L=getL();if(!L)return ED.toast('Pehle layer select karo');
+ ED.showModal('<h3>✨ Transition / Effect</h3><p class="rqn">Playhead ke aas-paas ye animation lag jayegi. Phir keyframe khud badal sakte ho.</p><div class="hz" id="trL" style="display:flex;flex-wrap:wrap;gap:6px">'+TR.map(x=>'<button data-k="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><label style="display:block;margin-top:12px;font-size:12px;color:#aaa">Time: <b id="trV">0.6</b>s<input type="range" id="trD" min="0.2" max="2" step="0.1" value="0.6" style="width:100%"></label><p><button id="trNo">Band karo</button></p>');
+ $('#trD').oninput=()=>{$('#trV').textContent=(+$('#trD').value).toFixed(1)};
+ $('#trL').onclick=e=>{const b=e.target.closest('button');if(b)applyTrans(b.dataset.k,+$('#trD').value)};
+ $('#trNo').onclick=ED.closeModal}
+const tb=document.createElement('button');tb.dataset.a='trans';tb.textContent='✨ Transition';tb.title='Ek click me Blur/Zoom/Fade transition';
+kft.insertBefore(tb,kft.querySelector('[data-a=graph]').previousSibling);
+const oc=kft.onclick;kft.onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.a==='trans')return transDlg();oc(e)};
+window.KFE.anchor=anchorToggle;window.KFE.trans=applyTrans;
 })();
 
 </script>
