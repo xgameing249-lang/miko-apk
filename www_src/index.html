@@ -316,7 +316,7 @@ function content(L,dw,dh,c){
   if(L.tcolor2){const gr=c.createLinearGradient(0,-L.size*.6*ls.length,0,L.size*.6*ls.length);gr.addColorStop(0,L.tcolor);gr.addColorStop(1,L.tcolor2);c.fillStyle=gr}else c.fillStyle=L.tcolor;
   c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=(L.sh!=null?L.sh:L.size/6);
   if(L.stroke>0){c.lineWidth=L.stroke;c.strokeStyle=L.strokeC||'#000';c.lineJoin='round'}
-  ls.forEach((q,i)=>{const w=c.measureText(q).width,y=(i-(ls.length-1)/2)*lh,v=q.slice(0,Math.min(q.length,left));left-=q.length;if(!v)return;
+  if(L.cap&&L.cap.w)capDraw(L,c,ls,lh);else ls.forEach((q,i)=>{const w=c.measureText(q).width,y=(i-(ls.length-1)/2)*lh,v=q.slice(0,Math.min(q.length,left));left-=q.length;if(!v)return;
    if(L.stroke>0){c.shadowBlur=0;c.strokeText(v,-w/2,y);c.shadowBlur=(L.sh!=null?L.sh:L.size/6)}
    c.fillText(v,-w/2,y)});
   c.shadowBlur=0;c.letterSpacing='0px'}
@@ -347,6 +347,16 @@ function fxPost(L,src,c,op,f){
  if(f.tint>0){o.save();o.globalCompositeOperation='color';o.globalAlpha=f.tint/100*.85;o.fillStyle='hsl('+(f.tinth||0)+',85%,52%)';o.fillRect(0,0,w,h);o.globalCompositeOperation='destination-in';o.globalAlpha=1;o.drawImage(src,0,0);o.restore()}
  if(f.edge>0){const th=f.edge/100*.07*Math.min(w,h);o.save();o.globalCompositeOperation='source-atop';o.filter='blur('+(th*.6)+'px)';o.fillStyle='#000';o.beginPath();o.rect(-w,-h,3*w,3*h);if(o.roundRect)o.roundRect(th,th,w-2*th,h-2*th,th*1.2);else o.rect(th,th,w-2*th,h-2*th);o.fill('evenodd');o.restore()}
  c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=op;c.drawImage(out,0,0);c.restore()}
+function capDraw(L,c,ls,lh){
+ const cp=L.cap,tt=t-L.start,W=cp.w||[];let idx=-1;for(let i=0;i<W.length;i++){if(tt>=W[i].t)idx=i;else break}
+ const bd=cp.mode==='build',kw=cp.kw||[],hl=cp.hl||'#ffe14d',hs=cp.hs||1.12,act=cp.act!==false,sp=c.measureText(' ').width+L.size*.12+(L.spacing||0),shb=(L.sh!=null?L.sh:L.size/6);let g=0;
+ ls.forEach((q,li)=>{const wd=q.split(' ').filter(x=>x.length),y=(li-(ls.length-1)/2)*lh,ws=wd.map(x=>c.measureText(x).width);let x=-(ws.reduce((a,b)=>a+b,0)+sp*Math.max(0,wd.length-1))/2;
+  wd.forEach((w,i)=>{const gi=g++,wi=ws[i];
+   if(!bd||gi<=idx){const on=(act&&gi===idx)||kw.indexOf(gi)>=0;let sc=1;if(act&&gi===idx&&cp.pop!==false&&W[gi]){sc=1+(hs-1)*Math.min(1,Math.max(0,(tt-W[gi].t)/.09))}
+    c.save();c.translate(x+wi/2,y);if(sc!==1)c.scale(sc,sc);if(on)c.fillStyle=hl;
+    if(L.stroke>0){c.shadowBlur=0;c.strokeText(w,-wi/2,0);c.shadowBlur=shb}
+    c.fillText(w,-wi/2,0);c.restore()}
+   x+=wi+sp})})}
 function fxEv(L){let s=null;for(const k in L.kf){if(k.slice(0,3)==='fx.'&&L.kf[k].length){if(!s)s={};s[k.slice(3)]=val(L,k,t)}}return s}
 function drawLayer(L,c){const o=fxEv(L);if(!o)return drawLayer0(L,c);const s=L.fx;L.fx=Object.assign({},s,o);try{drawLayer0(L,c)}finally{L.fx=s}}
 function drawLayer0(L,c){
@@ -595,8 +605,8 @@ function buildPanel(){
   FXL.forEach(f=>mkRow(s,{label:f[1],min:f[2],max:f[3],unit:f[4],kf:'fx.'+f[0],get:()=>(L.kf['fx.'+f[0]]&&L.kf['fx.'+f[0]].length?val(L,'fx.'+f[0],t):(L.fx[f[0]]??FXD[f[0]])),set:v=>setProp(L,'fx.'+f[0],v)},L));mkRow(s,{label:'Blur-in (clip start)',min:0,max:1000,step:10,unit:'ms',get:()=>L.bin||0,set:v=>{L.bin=v}},L);mkRow(s,{label:'Blur-out (clip end)',min:0,max:1000,step:10,unit:'ms',get:()=>L.bout||0,set:v=>{L.bout=v}},L);
   const b=document.createElement('button');b.textContent='↺ Reset effects';b.style.marginTop='6px';b.onclick=()=>{pushHist();L.fx={...FXD};buildPanel()};s.appendChild(b)}}
 function buildProject(){
- const P=$('#pj');P.innerHTML='<div class="pb"><button id="bi">📥 Import</button><button id="bt">T Text</button><button id="bs">■ Solid</button><button id="bct">🅣 Templates</button></div>';
- $('#bi').onclick=()=>{ensureAC();$('#fi').click()};$('#bt').onclick=addText;$('#bs').onclick=addSolid;$('#bct').onclick=()=>window.CAPT&&CAPT.open();
+ const P=$('#pj');P.innerHTML='<div class="pb"><button id="bi">📥 Import</button><button id="bt">T Text</button><button id="bs">■ Solid</button><button id="bct">🅣 Templates</button><button id="bac">🔤 Auto Captions</button></div>';
+ $('#bi').onclick=()=>{ensureAC();$('#fi').click()};$('#bt').onclick=addText;$('#bs').onclick=addSolid;$('#bct').onclick=()=>window.CAPT&&CAPT.open();$('#bac').onclick=()=>window.ACAP&&ACAP.open();
  const ids=Object.keys(media);
  if(!ids.length){const h=document.createElement('div');h.className='hint';h.textContent='Media nahi. Import dabao.';P.appendChild(h)}
  ids.forEach(id=>{const m=media[id],d=document.createElement('div');d.className='mi';d.innerHTML='<b>'+(m.type==='video'?'🎬':m.type==='audio'?'🎵':'🖼')+'</b><span>'+esc(m.name)+'</span><button>＋</button>';d.onclick=()=>addMediaLayer(+id);P.appendChild(d)})}
@@ -617,7 +627,7 @@ const MENU={
  View:[['Zoom in timeline',()=>zoom(1.4)],['Zoom out timeline',()=>zoom(1/1.4)],['Fit timeline',()=>{pps=clamp(($('#tls').clientWidth-LW-30)/compDur(),8,400);renderTL()}],'-',['Grid on/off',()=>$('#grid').classList.toggle('on')],['Loop on/off',()=>{loopOn=!loopOn;toast('Loop '+(loopOn?'ON':'OFF'))}],['Timeline bada/chhota',()=>{$('#tl').classList.toggle('big');fitPreview()}]],
  Help:[['Shortcuts',()=>alert('Space: play/pause\nS: split\nDelete: layer delete\nCtrl+Z / Ctrl+Y: undo/redo\n◀ ▶: 1 frame\n\nKeyframe: ⏱ dabao (peela = animated). Phir playhead hilao aur value badlo.\nPreview par ungli se layer khiskao.')],['Instagram @cv_edits_mh',()=>window.open('https://instagram.com/cv_edits_mh','_blank')]]
 };
-MENU.Effect.unshift(['🅣 Caption Templates',()=>CAPT.open()],['🤖 AI Full Edit (API key)',()=>AIEDIT.open()],['🎨 Color page',()=>GRADE.open()],'-');
+MENU.Effect.unshift(['🔤 Auto Captions (AI)',()=>ACAP.open()],['🅣 Caption Templates',()=>CAPT.open()],['🤖 AI Full Edit (API key)',()=>AIEDIT.open()],['🎨 Color page',()=>GRADE.open()],'-');
 const dd=$('#dd');let ddOn=null;
 function closeDD(){dd.style.display='none';ddOn=null;document.querySelectorAll('.mn.on').forEach(b=>b.classList.remove('on'))}
 function openMenu(btn,name){
@@ -2032,6 +2042,7 @@ async function applyPlan(){
  }catch(e){setBot('sad','Oh no... kuch gadbad 😢',0);out.textContent+='\n❌ '+(e&&e.message||e)}
  finally{busy=false;const g=$('#aiGo');if(g)g.disabled=false}
 }
+A.h={decodeAudio,wavB64,gem,parseJSON};
 })();
 
 </script>
@@ -2350,6 +2361,187 @@ const tb=document.createElement('button');tb.dataset.a='trans';tb.textContent='�
 kft.insertBefore(tb,kft.querySelector('[data-a=graph]').previousSibling);
 const oc=kft.onclick;kft.onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.a==='trans')return transDlg();oc(e)};
 window.KFE.anchor=anchorToggle;window.KFE.trans=applyTrans;
+})();
+
+</script>
+<script>/*ACAP*/
+/*ACAP*/
+(function(){
+'use strict';
+const ED=window.ED;if(!ED)return;
+const A=window.ACAP={};
+const $=s=>document.querySelector(s);
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* ---- styles (word-highlight caption looks) ---- */
+const STY=[
+ {id:'hormozi',name:'Hormozi',hl:'#ffe14d',spec:{font:'Montserrat',fw:900,upper:1,size:.07,sp:0,c1:'#ffffff',stroke:.009,sc:'#000000',glow:0,sh:0,y:.24,cw:.68}},
+ {id:'beast',name:'Beast',hl:'#3cff6b',spec:{font:'Poppins',fw:800,upper:1,size:.07,sp:0,c1:'#ffffff',stroke:.01,sc:'#000000',glow:0,sh:0,y:.24,cw:.66}},
+ {id:'pink',name:'Pink Glow',hl:'#ff2fa0',spec:{font:'Syncopate',fw:700,upper:1,size:.045,sp:.008,c1:'#ffffff',glow:70,sh:0,y:.2,cw:.95}},
+ {id:'cyan',name:'Clean Cyan',hl:'#22d3ee',spec:{font:'Poppins',fw:800,upper:0,size:.065,sp:0,c1:'#ffffff',glow:0,sh:12,y:.24,cw:.62}},
+ {id:'gold',name:'Bebas Gold',hl:'#ffd400',spec:{font:'Bebas Neue',fw:400,upper:1,size:.1,sp:.004,c1:'#ffffff',stroke:.009,sc:'#000000',glow:0,sh:0,y:.24,cw:.42}},
+ {id:'cyber',name:'Cyber',hl:'#ff3df0',spec:{font:'Orbitron',fw:800,upper:1,size:.055,sp:.008,c1:'#27f2ff',glow:60,sh:0,y:.2,cw:.8}},
+ {id:'red',name:'Red Punch',hl:'#ff3b3b',spec:{font:'Montserrat',fw:900,upper:1,size:.065,sp:0,c1:'#ffffff',stroke:.01,sc:'#000000',glow:0,sh:0,y:.24,cw:.68}},
+ {id:'mini',name:'Minimal',hl:'#c4b5fd',spec:{font:'Syncopate',fw:700,upper:1,size:.03,sp:.02,c1:'#ffffff',glow:0,sh:6,y:.34,cw:1.0}}
+];
+const ANI=[['pop','Pop (chhota se bada)'],['slide','Slide up'],['bounce','Bounce'],['zoom','Zoom out'],['fade','Fade in'],['type','Typewriter'],['glitch','Glitch'],['blur','Blur in'],['none','Koi nahi']];
+const LANG=[['auto','Auto detect'],['hinglish','Hinglish (Hindi Roman me)'],['hindi','हिन्दी (Devanagari)'],['english','English'],['marathi','मराठी'],['punjabi','ਪੰਜਾਬੀ'],['gujarati','ગુજરાતી'],['bengali','বাংলা'],['tamil','தமிழ்'],['telugu','తెలుగు'],['spanish','Español'],['arabic','العربية']];
+const POS=[['b','Neeche (Reels)',.28],['l','Lower third',.16],['c','Beech me',0],['t','Upar',-.3]];
+let S=Object.assign({n:3,style:'hormozi',anim:'pop',pos:'b',size:100,lang:'auto',mode:'ai',act:true,kw:true,build:false,pop:true,nudge:0},(()=>{try{return JSON.parse(LS('miko_ac')||'{}')}catch(e){return{}}})());
+const save=()=>LS('miko_ac',JSON.stringify(S));
+let cache=null,busy=false;
+/* ---- audio helpers ---- */
+function rmsFrames(pcm,sr,hop){const n=Math.floor(pcm.length/(hop*sr)),o=new Float32Array(n),h=Math.floor(hop*sr);for(let i=0;i<n;i++){let s=0;for(let j=0;j<h;j++){const v=pcm[i*h+j];s+=v*v}o[i]=Math.sqrt(s/h)}return o}
+function pct(a,p){const b=Array.from(a).sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(b.length*p))]||0}
+function voiced(pcm,sr){
+ const hop=.02,r=rmsFrames(pcm,sr,hop),thr=Math.max(pct(r,.2)*2.5,pct(r,.95)*.12,.004);
+ const segs=[];let st=-1,low=0;
+ for(let i=0;i<r.length;i++){if(r[i]>thr){if(st<0)st=i;low=0}else if(st>=0){low++;if(low>12){segs.push([st*hop,(i-low+1)*hop]);st=-1;low=0}}}
+ if(st>=0)segs.push([st*hop,r.length*hop]);
+ const m=[];segs.forEach(s=>{const l=m[m.length-1];if(l&&s[0]-l[1]<.3)l[1]=s[1];else m.push(s.slice())});
+ return m.filter(s=>s[1]-s[0]>.12)}
+/* ---- transcript (AI) ---- */
+async function getAudio(L,onS){
+ const m=ED.media()[L.media];if(!m||!m.url)throw new Error('Is clip me audio nahi mila');
+ const sp=L.speed||100,srcLen=Math.min(L.dur*sp/100,280);
+ onS('Awaaz nikal rahe hain...');
+ const dec=await AIEDIT.h.decodeAudio(m.url,L.inPoint+srcLen+1);
+ const sr=dec.sr,i0=Math.floor(L.inPoint*sr),i1=Math.min(dec.pcm.length,i0+Math.floor(srcLen*sr));
+ const pcm=dec.pcm.slice(i0,i1);if(pcm.length<sr*.3)throw new Error('Awaaz bahut chhoti hai');
+ return{pcm,sr,len:pcm.length/sr}}
+async function aiWords(L,lang,onS){
+ const key=LS('miko_gem_key')||'',model=LS('miko_gem_model')||'gemini-3.8-flash';
+ if(!key)throw new Error('Pehle Gemini API key daalo (ya "Script paste" tareeka chuno)');
+ const au=await getAudio(L,onS);
+ const lg={auto:'Detect the language automatically. If it is Hindi/Urdu speech, write it in Roman letters (Hinglish).',hinglish:'The speech is Hindi (possibly mixed with English). Write ALL words in Roman letters (Hinglish), the way people type on WhatsApp.',hindi:'Write Hindi words in Devanagari script; keep English words in English.',english:'The language is English.',marathi:'Marathi speech, write in Devanagari.',punjabi:'Punjabi speech, write in Gurmukhi.',gujarati:'Gujarati speech, write in Gujarati script.',bengali:'Bengali speech, write in Bengali script.',tamil:'Tamil speech, write in Tamil script.',telugu:'Telugu speech, write in Telugu script.',spanish:'Spanish speech.',arabic:'Arabic speech.'}[lang]||'';
+ onS('AI sun raha hai (words + timing)...');
+ const q='Transcribe the speech in this audio with WORD-LEVEL timestamps. '+lg+' Return JSON only: {"words":[{"w":"word","s":start_seconds,"e":end_seconds}],"keywords":[indexes (0-based, into words) of the most important/emotional words, at most 15% of all words]}. Rules: timestamps are decimal seconds from the very start of this audio clip; keep words in spoken order; do not invent words that are not spoken; no sound-effect labels; punctuation may stay attached to the word. Audio length is '+au.len.toFixed(1)+' seconds.';
+ const j=await AIEDIT.h.gem(key,model,[{text:q},{inline_data:{mime_type:'audio/wav',data:AIEDIT.h.wavB64(au.pcm,au.sr)}}],.1);
+ let ws=(j&&(j.words||j))||[];if(!Array.isArray(ws)||!ws.length)throw new Error('AI ko koi bolta hua word nahi mila');
+ ws=ws.map(x=>({w:String(x.w||x.word||x.text||'').trim(),s:+(x.s!=null?x.s:x.start),e:+(x.e!=null?x.e:x.end)})).filter(x=>x.w&&isFinite(x.s));
+ ws.sort((a,b)=>a.s-b.s);
+ const kw=(j&&Array.isArray(j.keywords)?j.keywords:[]).map(Number).filter(n=>n>=0&&n<ws.length);
+ /* pehle awaaz ke saath alignment: pehle bole gaye word ko voiced start se milao */
+ const vs=voiced(au.pcm,au.sr);if(vs.length){const sh=vs[0][0]-ws[0].s;if(Math.abs(sh)<=.8)ws.forEach(x=>{x.s+=sh;x.e=(isFinite(x.e)?x.e:x.s+.3)+sh})}
+ return{words:fix(ws,au.len),kw,len:au.len}}
+function fix(ws,len){
+ for(let i=0;i<ws.length;i++){const w=ws[i],nx=ws[i+1];if(!isFinite(w.e)||w.e<=w.s)w.e=w.s+.25;if(nx&&w.e>nx.s)w.e=Math.max(w.s+.08,nx.s);w.s=Math.max(0,w.s);w.e=Math.min(len,w.e)}
+ return ws.filter(w=>w.e>w.s&&w.s<len)}
+/* ---- script mode ---- */
+async function scriptWords(L,text,onS){
+ const words=text.replace(/\s+/g,' ').trim().split(' ').filter(Boolean);if(!words.length)throw new Error('Script me kuch likho');
+ const au=await getAudio(L,onS);onS('Words ko awaaz ke saath milaya ja raha hai...');
+ let vs=voiced(au.pcm,au.sr);if(!vs.length)vs=[[0,au.len]];
+ const D=vs.reduce((a,s)=>a+s[1]-s[0],0),wt=words.map(w=>Math.max(1.5,w.replace(/[^\p{L}\p{N}]/gu,'').length+(/[.,!?;:।]$/.test(w)?2:0)));
+ const TW=wt.reduce((a,b)=>a+b,0);let acc=0;
+ const at=x=>{let d=x*D/TW;for(const s of vs){const l=s[1]-s[0];if(d<=l)return s[0]+d;d-=l}return vs[vs.length-1][1]};
+ const ws=words.map((w,i)=>{const s=at(acc);acc+=wt[i];return{w,s,e:at(acc)}});
+ return{words:fix(ws,au.len),kw:[],len:au.len}}
+function heurKw(ws){const idx=ws.map((w,i)=>[i,w.w.replace(/[^\p{L}\p{N}]/gu,'').length]).filter(x=>x[1]>=5).sort((a,b)=>b[1]-a[1]).slice(0,Math.max(1,Math.round(ws.length*.15))).map(x=>x[0]);return idx}
+/* ---- groups & layers ---- */
+function groups(ws,n){const out=[];let cur=[];const fl=()=>{if(cur.length){out.push(cur);cur=[]}};
+ for(const w of ws){if(cur.length&&w.s-cur[cur.length-1].e>.6)fl();cur.push(w);if(cur.length>=n||(/[.!?।]$/.test(w.w)&&cur.length>=Math.min(2,n)))fl()}
+ fl();return out}
+function animate(T,kind,y0){
+ const b=T.p.scale,t0=T.start,K=(a,v,o)=>Object.assign({t:t0+a,v},o||{});
+ const EO={m:'b',o:[.25,.9]},EI={mi:'b',n:[.6667,1]},ES={m:'b',mi:'b',o:[.3333,0],n:[.6667,1]};
+ if(kind==='pop'){T.kf.scale=[K(0,b*.72,ES),K(.08,b*1.1,ES),K(.17,b,ES)];T.kf.opacity=[K(0,0),K(.06,100)]}
+ else if(kind==='slide'){T.kf.y=[K(0,y0+80,EO),K(.22,y0,EI)];T.kf.opacity=[K(0,0),K(.12,100)]}
+ else if(kind==='bounce'){T.kf.scale=[K(0,b*.55,ES),K(.1,b*1.18,ES),K(.19,b*.94,ES),K(.27,b,ES)];T.kf.opacity=[K(0,0),K(.05,100)]}
+ else if(kind==='zoom'){T.kf.scale=[K(0,b*1.45,EO),K(.2,b,EI)];T.kf.opacity=[K(0,0),K(.08,100)]}
+ else if(kind==='fade'){T.kf.opacity=[K(0,0),K(.14,100)]}
+ else if(kind==='type'){T.rev=Math.min(.4,T.dur*.6)}
+ else if(kind==='glitch'){T.gin=220}
+ else if(kind==='blur'){T.bin=180}}
+function build(L,ws,kwSet){
+ const st=STY.find(x=>x.id===S.style)||STY[0],sp=L.speed||100,cp=ED.comp(),layers=ED.layers();
+ for(let i=layers.length-1;i>=0;i--)if(layers[i].capSrc===L.id)layers.splice(i,1);
+ const gs=groups(ws,S.n),made=[],base=Math.min(cp.w,cp.h),posY=(POS.find(p=>p[0]===S.pos)||POS[0])[2];
+ const map=x=>L.start+(x+S.nudge-L.inPoint)*100/sp,end=L.start+L.dur;
+ gs.forEach((g,gi)=>{
+  const s0=g[0].s,s1=g[g.length-1].e,nx=gs[gi+1];
+  let a=map(s0),b=map(s1);b=nx&&map(nx[0].s)-b<.35?map(nx[0].s):b+.18;
+  a=Math.max(a,L.start);b=Math.min(b,end);if(b-a<.1)return;
+  const txt=g.map(w=>w.w).join(' ');
+  const T=ED.newLayer({name:'Cap: '+txt.slice(0,16),type:'text',text:'',start:a,dur:b-a,color:ED.COL.text,capSrc:L.id});
+  const spec=Object.assign({},st.spec);let mx=CAPT.applySpec(T,spec);
+  T.size=Math.round(T.size*S.size/100);T.stroke=Math.round(T.stroke*S.size/100);T.spacing=Math.round(T.spacing*S.size/100);
+  mx=Math.max(6,Math.floor(cp.w*.9/(T.size*(spec.cw||.6)+T.spacing)));
+  T.p=Object.assign({},ED.DEF,{y:Math.round(cp.h*posY)});
+  T.text=CAPT.wrap(txt,mx);
+  const local=[];g.forEach((w,i)=>{const gi2=ws.indexOf(w);if(kwSet.has(gi2))local.push(i)});
+  T.cap={w:g.map(w=>({t:Math.max(0,(w.s-s0)*100/sp+(Math.max(a,L.start)-map(s0))*0),e:(w.e-s0)*100/sp})),hl:st.hl,hs:1.07,act:!!S.act,kw:S.kw?local:[],pop:!!S.pop,mode:S.build?'build':'hl'};
+  /* a<L.start clip hone par offset */
+  const off=map(s0)<L.start?L.start-map(s0):0;if(off)T.cap.w.forEach(x=>{x.t-=off;x.e-=off});
+  animate(T,S.anim,T.p.y);made.push(T)});
+ made.reverse().forEach(T=>layers.unshift(T));return made.length}
+/* ---- UI ---- */
+function curLayer(){const id=A.lid,ls=ED.layers();return ls.find(l=>l.id==id&&(l.type==='video'||l.type==='audio'))||ls.find(l=>l===ED.getSel()&&(l.type==='video'||l.type==='audio'))||ls.find(l=>l.type==='video')||ls.find(l=>l.type==='audio')}
+function preview(cv,st){
+ const c=cv.getContext('2d'),W=cv.width,H=cv.height,sp=st.spec;c.clearRect(0,0,W,H);
+ const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#262a36');g.addColorStop(1,'#12141c');c.fillStyle=g;c.fillRect(0,0,W,H);
+ CAPT.font(sp.font);const fs=Math.round(H*(sp.upper||sp.font==='Bebas Neue'?.30:.28)),fam=sp.font?'"'+sp.font+'",':'';
+ c.font=sp.fw+' '+fs+'px '+fam+'system-ui,sans-serif';c.textBaseline='middle';c.letterSpacing=Math.round(fs*(sp.sp||0))+'px';
+ const a=sp.upper?'MIKO':'Miko',b=sp.upper?'AI EDIT':'Ai edit',wa=c.measureText(a+' ').width,wb=c.measureText(b).width,x=(W-wa-wb)/2,y=H/2;
+ [[a,x,sp.c1],[b,x+wa,st.hl]].forEach(([t,xx,col])=>{c.save();if(sp.glow){c.shadowColor=col;c.shadowBlur=sp.glow/4}else if(sp.sh){c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=sp.sh}
+  if(sp.stroke){c.lineWidth=Math.max(2,fs*sp.stroke*7);c.strokeStyle=sp.sc||'#000';c.lineJoin='round';c.strokeText(t,xx,y)}
+  c.fillStyle=col;c.fillText(t,xx,y);c.restore()});c.letterSpacing='0px'}
+const css=document.createElement('style');
+css.textContent='.acx{text-align:left;max-width:min(94vw,560px)}.acx h3{margin:0 0 6px;text-align:center}.act{display:flex;gap:4px;margin-bottom:8px}.act button{flex:1;font-size:12px;padding:7px 4px}.act button.on{background:linear-gradient(90deg,#8b5cf6,#22d3ee);border:0;color:#fff}'
++'.acx .pn{display:none;max-height:52vh;overflow:auto;padding-right:4px}.acx .pn.on{display:block}.acx label{display:block;font-size:12px;color:#aaa;margin:8px 0 3px}.acx select,.acx textarea,.acx input[type=text],.acx input[type=password]{width:100%;background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:7px;font-size:13px}.acx textarea{height:90px;user-select:text;-webkit-user-select:text}'
++'.acx .ck{display:flex;align-items:center;gap:8px;color:#ddd;margin:6px 0;font-size:13px}.acx .chs{display:flex;gap:6px;flex-wrap:wrap}.acx .chs button{padding:6px 12px;font-size:13px}.acx .chs button.on{background:#3b6dff;border-color:#6b90ff;color:#fff}'
++'.acg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.acg div{border:2px solid #333;border-radius:8px;overflow:hidden;cursor:pointer;background:#000}.acg div.on{border-color:#22d3ee}.acg canvas{width:100%;display:block}.acg small{display:block;text-align:center;font-size:11px;padding:3px;color:#bbb}'
++'.acs{font-size:12px;color:#9aa;min-height:16px;margin:8px 0 4px;white-space:pre-wrap}.acp{height:4px;background:#222;border-radius:3px;overflow:hidden;margin-bottom:8px}.acp i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b5cf6,#22d3ee);transition:width .4s}'
++'.acb{width:100%;padding:11px;font-weight:700;background:linear-gradient(90deg,#8b5cf6,#22d3ee);border:0;color:#fff}.acb:disabled{opacity:.5}';
+document.head.appendChild(css);
+A.open=function(){
+ const L=curLayer();
+ if(!L)return ED.toast('Pehle timeline me video ya audio clip daalo');
+ A.lid=L.id;const key=LS('miko_gem_key')||'';
+ const vids=ED.layers().filter(l=>l.type==='video'||l.type==='audio');
+ ED.showModal('<div class="acx"><h3>🔤 Auto Captions</h3><div class="act"><button data-t="a" class="on">1 Audio</button><button data-t="s">2 Style</button><button data-t="n">3 Animation</button></div>'
+ +'<div class="pn on" data-p="a"><label>Kis clip ke captions?</label><select id="acL">'+vids.map(v=>'<option value="'+v.id+'"'+(v.id===L.id?' selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>'
+ +'<label>Words kaise milenge?</label><div class="chs" id="acM"><button data-m="ai" class="'+(S.mode==='ai'?'on':'')+'">🤖 AI se (Gemini key)</button><button data-m="script" class="'+(S.mode==='script'?'on':'')+'">📝 Script paste (no key)</button></div>'
+ +'<div id="acAi" style="display:'+(S.mode==='ai'?'block':'none')+'"><label>Bhasha</label><select id="acLg">'+LANG.map(l=>'<option value="'+l[0]+'"'+(S.lang===l[0]?' selected':'')+'>'+l[1]+'</option>').join('')+'</select><div id="acK">'+(key?'<div class="ck">🔑 Key saved ✓ <button id="acKc" style="margin-left:auto;padding:3px 8px;font-size:11px">Badlo</button></div>':'<label>Gemini API key (ek baar daalo, save ho jayegi)</label><input id="acKi" type="password" placeholder="AIza..." autocomplete="off">')+'</div></div>'
+ +'<div id="acSc" style="display:'+(S.mode==='script'?'block':'none')+'"><label>Jo bola hai wo likho (words awaaz ke saath apne aap sync honge)</label><textarea id="acT" placeholder="Yahan speech ka text paste karo..."></textarea></div>'
+ +'<label>Timing nudge: <b id="acNv">'+S.nudge.toFixed(2)+'</b>s (captions jaldi/der se lage to)</label><input type="range" id="acN" min="-0.5" max="0.5" step="0.05" value="'+S.nudge+'" style="width:100%"></div>'
+ +'<div class="pn" data-p="s"><label>Ek baar me kitne words?</label><div class="chs" id="acG">'+[1,2,3,4,5].map(n=>'<button data-n="'+n+'" class="'+(S.n===n?'on':'')+'">'+n+'</button>').join('')+'</div>'
+ +'<div class="ck"><input type="checkbox" id="acA"'+(S.act?' checked':'')+'><label style="margin:0;color:#ddd">Bolte waqt word highlight ho</label></div><div class="ck"><input type="checkbox" id="acW"'+(S.kw?' checked':'')+'><label style="margin:0;color:#ddd">Zaroori words (keywords) alag rang me</label></div><div class="ck"><input type="checkbox" id="acB"'+(S.build?' checked':'')+'><label style="margin:0;color:#ddd">Words ek-ek karke aaye (build)</label></div>'
+ +'<label>Style chuno</label><div class="acg" id="acSt">'+STY.map(s=>'<div data-s="'+s.id+'" class="'+(S.style===s.id?'on':'')+'"><canvas width="280" height="90"></canvas><small>'+s.name+'</small></div>').join('')+'</div>'
+ +'<label>Position</label><select id="acP">'+POS.map(p=>'<option value="'+p[0]+'"'+(S.pos===p[0]?' selected':'')+'>'+p[1]+'</option>').join('')+'</select><label>Size: <b id="acZv">'+S.size+'</b>%</label><input type="range" id="acZ" min="60" max="150" step="5" value="'+S.size+'" style="width:100%"></div>'
+ +'<div class="pn" data-p="n"><label>Caption animation</label><select id="acAn">'+ANI.map(a=>'<option value="'+a[0]+'"'+(S.anim===a[0]?' selected':'')+'>'+a[1]+'</option>').join('')+'</select><div class="ck" style="margin-top:12px"><input type="checkbox" id="acPo"'+(S.pop?' checked':'')+'><label style="margin:0;color:#ddd">Active word pop (bolte hi thoda bada ho)</label></div><p style="font-size:11px;color:#888">Animation keyframes se banti hai, baad me 📈 Graph me badal sakte ho.</p></div>'
+ +'<div class="acs" id="acSs"></div><div class="acp"><i id="acPr"></i></div><button class="acb" id="acGo">✨ Captions banao</button> <p style="text-align:center;margin:8px 0 0"><button id="acX">Band karo</button></p></div>');
+ const root=$('.acx');
+ root.querySelectorAll('.act button').forEach(b=>b.onclick=()=>{root.querySelectorAll('.act button').forEach(x=>x.classList.toggle('on',x===b));root.querySelectorAll('.pn').forEach(p=>p.classList.toggle('on',p.dataset.p===b.dataset.t))});
+ root.querySelectorAll('#acSt canvas').forEach((cv,i)=>{preview(cv,STY[i]);setTimeout(()=>preview(cv,STY[i]),1200)});
+ $('#acL').onchange=e=>{A.lid=+e.target.value};
+ $('#acM').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.m;$('#acM').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('#acAi').style.display=S.mode==='ai'?'block':'none';$('#acSc').style.display=S.mode==='script'?'block':'none'};
+ const kc=$('#acKc');if(kc)kc.onclick=()=>{$('#acK').innerHTML='<label>Nayi Gemini API key</label><input id="acKi" type="password" placeholder="AIza..." autocomplete="off">'};
+ $('#acG').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.n=+b.dataset.n;$('#acG').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+ $('#acSt').onclick=e=>{const d=e.target.closest('[data-s]');if(!d)return;S.style=d.dataset.s;$('#acSt').querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===d))};
+ $('#acN').oninput=e=>{S.nudge=+e.target.value;$('#acNv').textContent=S.nudge.toFixed(2)};
+ $('#acZ').oninput=e=>{S.size=+e.target.value;$('#acZv').textContent=S.size};
+ $('#acX').onclick=ED.closeModal;
+ $('#acGo').onclick=go};
+async function go(){
+ if(busy)return;const L=curLayer();if(!L)return;
+ S.lang=$('#acLg').value;S.pos=$('#acP').value;S.anim=$('#acAn').value;S.act=$('#acA').checked;S.kw=$('#acW').checked;S.build=$('#acB').checked;S.pop=$('#acPo').checked;
+ const ki=$('#acKi');if(ki&&ki.value.trim())LS('miko_gem_key',ki.value.trim());save();
+ const st=$('#acSs'),pr=$('#acPr'),btn=$('#acGo');const onS=m=>{st.textContent=m};
+ busy=true;btn.disabled=true;pr.style.width='15%';
+ try{
+  let res;const ck=[L.id,L.inPoint,L.dur,S.mode,S.mode==='script'?($('#acT').value||''):S.lang].join('|');
+  if(cache&&cache.k===ck){res=cache.r;onS('Pehle ka transcript use ho raha hai (API call nahi)')}
+  else{pr.style.width='35%';res=S.mode==='ai'?await aiWords(L,S.lang,onS):await scriptWords(L,$('#acT').value,onS);cache={k:ck,r:res}}
+  pr.style.width='80%';onS(res.words.length+' words mile. Captions ban rahe hain...');
+  const kws=new Set(res.kw&&res.kw.length?res.kw:heurKw(res.words));
+  ED.pushHist();const n=build(L,res.words,kws);
+  ED.renderTL();ED.buildPanel();ED.markDirty();pr.style.width='100%';
+  ED.toast('✅ '+n+' captions lag gaye');ED.closeModal();
+ }catch(e){onS('❌ '+(e&&e.message||e));pr.style.width='0'}
+ finally{busy=false;const b=$('#acGo');if(b)b.disabled=false}}
+A._words=groups;A._voiced=voiced;A._script=scriptWords;
 })();
 
 </script>
