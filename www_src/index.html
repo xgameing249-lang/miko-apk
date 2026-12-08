@@ -1784,6 +1784,7 @@ A.open=function(){
  '<div style="text-align:left">'+
  '<div id="aiKeyBox">'+(key?'<div class="aiKeyRow"><span>🔑 Key saved <b>'+maskKey(key)+'</b></span><span><button id="aiChg" class="mini">Change</button> <button id="aiDel" class="mini">Remove</button></span></div>'
    :'<label style="font-size:12px">Gemini API key (aistudio.google.com/apikey)</label><input id="aiKey" type="password" placeholder="AIza..." style="width:100%;user-select:text;-webkit-user-select:text">')+'</div>'+
+ '<label style="font-size:12px">Groq API key (optional, Gemini busy ho to ye chalega · console.groq.com/keys)</label><input id="aiGq" type="password" value="'+esc(LS('miko_groq_key')||'')+'" placeholder="gsk_..." style="width:100%;user-select:text;-webkit-user-select:text">'+
  '<label style="font-size:12px">Model</label><input id="aiModel" value="'+esc(model)+'" style="width:100%;user-select:text;-webkit-user-select:text">'+
  '<label style="font-size:12px">Kaisa edit chahiye? (apni bhasha me)</label><textarea id="aiPrompt" rows="2" placeholder="jaise: pink cinematic movie edit, glitch, sad mood" style="width:100%;user-select:text;-webkit-user-select:text">'+esc(LS('miko_ai_prompt')||'')+'</textarea>'+
  '<div style="font-size:13px;line-height:1.8"><label><input type="checkbox" id="aiSub" checked> Subtitles</label> &nbsp; <label><input type="checkbox" id="aiStyle" checked> Style</label><br><label><input type="checkbox" id="aiBeat" checked> Beat zoom</label> &nbsp; <label><input type="checkbox" id="aiTitle" checked> Title</label></div>'+
@@ -1884,7 +1885,51 @@ const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 /* ---------- Gemini ---------- */
 const busyErr=e=>e&&e.busy;
 const note=m=>{if(A.h&&A.h.onNote)A.h.onNote(m);else if(window.ED&&ED.toast)ED.toast(m)};
+const gqKey=()=>(LS('miko_groq_key')||'').replace(/\s+/g,'');
+const GQ='https://api.groq.com/openai/v1/';
+function gqErr(r,j){const m=(j&&j.error&&j.error.message)||('HTTP '+r.status);
+ if(r.status===401)return new Error('Groq key galat hai: '+m.slice(0,80));
+ if(r.status===429)return new Error('Groq ki limit abhi poori ho gayi. Thodi der baad try karo.');
+ return new Error('Groq: '+m.slice(0,120))}
+async function gqFetch(url,opt){
+ for(let k=0;k<3;k++){
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),60000);let r;
+  try{r=await fetch(url,Object.assign({signal:ac.signal},opt))}catch(e){clearTimeout(to);if(k<2){await new Promise(z=>setTimeout(z,2500));continue}throw new Error('Groq tak internet se pahunch nahi paaya')}
+  clearTimeout(to);
+  if((r.status===429||r.status>=500)&&k<2){await new Promise(z=>setTimeout(z,(k+1)*3000));continue}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw gqErr(r,j);return j}}
+function b64blob(b64,mime){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:mime})}
+/* Groq: text -> llama; audio -> whisper (word timestamps) + llama */
+async function groqRun(parts,temp){
+ const k=gqKey();if(!k)throw new Error('Groq key nahi hai');
+ let text=parts.filter(p=>p.text).map(p=>p.text).join('\n\n');
+ if(parts.some(p=>p.file_data||p.fileData))throw new Error('Ye kaam (YouTube link) sirf Gemini se hota hai');
+ const au=parts.find(p=>p.inline_data||p.inlineData);
+ if(au){
+  const d=au.inline_data||au.inlineData,fd=new FormData();
+  fd.append('file',b64blob(d.data,d.mime_type||d.mimeType||'audio/wav'),'a.wav');fd.append('model','whisper-large-v3-turbo');fd.append('response_format','verbose_json');
+  fd.append('timestamp_granularities[]','word');fd.append('timestamp_granularities[]','segment');fd.append('temperature','0');
+  note('Groq Whisper se awaaz sun raha hu...');
+  const w=await gqFetch(GQ+'audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+k},body:fd});
+  const words=(w.words||[]).map(x=>({w:x.word,s:+(+x.start).toFixed(2),e:+(+x.end).toFixed(2)}));
+  if(!words.length&&!(w.text||'').trim())throw new Error('Awaaz me koi bolta hua word nahi mila');
+  const segs=(w.segments||[]).map(x=>({s:+(+x.start).toFixed(2),e:+(+x.end).toFixed(2),t:(x.text||'').trim()}));
+  text='The audio was already transcribed by a speech-to-text engine. Use THIS transcript as if you had heard the audio yourself (it has real timestamps in seconds).\nWORDS: '+JSON.stringify(words)+'\nSEGMENTS: '+JSON.stringify(segs)+'\n\nNow do this task using the transcript above:\n'+text}
+ note('Groq AI se kaam ho raha hai...');
+ const j=await gqFetch(GQ+'chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},
+  body:JSON.stringify({model:'llama-3.3-70b-versatile',temperature:temp==null?.3:temp,response_format:{type:'json_object'},messages:[{role:'system',content:'You are a precise assistant. Reply with valid JSON only, no markdown.'},{role:'user',content:text+'\n\nReturn JSON only.'}]})});
+ const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+ if(!t)throw new Error('Groq ne jawab nahi diya');
+ return parseJSON(t)}
 async function gem(key,model,parts,temp){
+ try{return await gemG(key,model,parts,temp)}
+ catch(e){
+  if(!gqKey())throw e;
+  if(e&&(e.fatalKey))throw e;
+  note('Gemini nahi chala ('+String(e.message).slice(0,40)+'), Groq se kar raha hu...');
+  try{return await groqRun(parts,temp)}catch(e2){throw new Error('Gemini: '+String(e.message).slice(0,70)+' | '+e2.message)}}}
+async function gemG(key,model,parts,temp){
  key=String(key||'').replace(/\s+/g,'');if(!key)throw new Error('Gemini key daalo');
  const FB=['gemini-2.5-flash','gemini-2.0-flash','gemini-2.5-flash-lite'],good=LS('miko_gem_ok');
  let list=[model].concat(FB);if(good)list.unshift(good);list=list.filter((m,i)=>m&&list.indexOf(m)===i);
@@ -1968,7 +2013,8 @@ async function run(){
  const kin=$('#aiKey'),key=(kin&&kin.value.trim())||savedKey(),model=$('#aiModel').value.trim()||DEFMODEL,prompt=$('#aiPrompt').value.trim();
  const wSub=$('#aiSub').checked,wSty=$('#aiStyle').checked,wBeat=$('#aiBeat').checked,wTit=$('#aiTitle').checked,lang=$('#aiLang').value;
  const clip=$('#aiClip').checked,clipLen=+$('#aiClipLen').value||30,fmt=$('#aiFmt').value;
- if((wSub||wSty||wTit)&&!key){setBot('sad','API key chahiye 🔑',0);return log('Gemini API key daalo (Google AI Studio se banti hai).')}
+ const gqi=$('#aiGq');if(gqi)LS('miko_groq_key',gqi.value.trim());
+ if((wSub||wSty||wTit)&&!key&&!gqKey()){setBot('sad','API key chahiye 🔑',0);return log('Gemini ya Groq API key daalo.')}
  if(key){LS('miko_gem_key',key);LS('miko_gem_model',model)}LS('miko_ai_prompt',prompt);
  busy=true;$('#aiGo').disabled=true;
  const m=ED.media()[L.media],res={};
@@ -1987,7 +2033,7 @@ async function run(){
    win=cands[0]}
   /* 2) style + pick best */
   let st=null;
-  const needAI=key&&(wSty||wTit||(cands&&cands.length>1));
+  const needAI=(key||gqKey())&&(wSty||wTit||(cands&&cands.length>1));
   if(needAI){
    setBot('look','Frames dekh raha hoon... 👀',2);
    const presets=Object.keys(ED.PRE).map(k=>k+': '+JSON.stringify(ED.PRE[k])).join('\n');
@@ -2049,7 +2095,7 @@ async function ytPlan(){
  const len=+$('#aiClipLen').value||30,lang=$('#aiLang').value,prompt=$('#aiPrompt').value.trim();
  const out=$('#aiPlan');
  if(!ytOk(url)){setBot('sad','YouTube link sahi nahi lag raha 🔗',0);out.textContent='Public YouTube video ka link daalo (youtube.com/watch?v=... ya youtu.be/...).';return}
- if(!key){setBot('sad','API key chahiye 🔑',0);out.textContent='Pehle Gemini API key daalo.';return}
+ if(!key){setBot('sad','API key chahiye 🔑',0);out.textContent='YouTube link wala kaam sirf Gemini key se hota hai. Gemini key daalo.';return}
  LS('miko_gem_key',key);LS('miko_gem_model',model);
  busy=true;$('#aiYtGo').disabled=true;$('#aiGo').disabled=true;out.textContent='';
  try{
@@ -2097,7 +2143,7 @@ async function applyPlan(){
  }catch(e){setBot('sad','Oh no... kuch gadbad 😢',0);out.textContent+='\n❌ '+(e&&e.message||e)}
  finally{busy=false;const g=$('#aiGo');if(g)g.disabled=false}
 }
-A.h={decodeAudio,wavB64,gem,parseJSON,botSvg,BOTCOL};
+A.h={decodeAudio,wavB64,gem,parseJSON,botSvg,BOTCOL,gqKey,hasAI:()=>!!(savedKey()||gqKey())};
 })();
 
 </script>
@@ -2467,7 +2513,7 @@ async function getAudio(L,onS){
  return{pcm,sr,len:pcm.length/sr}}
 async function aiWords(L,lang,onS){
  const key=LS('miko_gem_key')||'',model=LS('miko_gem_model')||'gemini-3.8-flash';
- if(!key)throw new Error('Pehle Gemini API key daalo (ya "Script paste" tareeka chuno)');
+ if(!key&&!AIEDIT.h.gqKey())throw new Error('Pehle Gemini ya Groq API key daalo (ya "Script paste" tareeka chuno)');
  const au=await getAudio(L,onS);
  const lg={auto:'Detect the language automatically. If it is Hindi/Urdu speech, write it in Roman letters (Hinglish).',hinglish:'The speech is Hindi (possibly mixed with English). Write ALL words in Roman letters (Hinglish), the way people type on WhatsApp.',hindi:'Write Hindi words in Devanagari script; keep English words in English.',english:'The language is English.',marathi:'Marathi speech, write in Devanagari.',punjabi:'Punjabi speech, write in Gurmukhi.',gujarati:'Gujarati speech, write in Gujarati script.',bengali:'Bengali speech, write in Bengali script.',tamil:'Tamil speech, write in Tamil script.',telugu:'Telugu speech, write in Telugu script.',spanish:'Spanish speech.',arabic:'Arabic speech.'}[lang]||'';
  onS('AI sun raha hai (words + timing)...');
@@ -2558,8 +2604,8 @@ A.open=function(){
  const vids=ED.layers().filter(l=>l.type==='video'||l.type==='audio');
  ED.showModal('<div class="acx"><h3>🔤 Auto Captions</h3><div class="act"><button data-t="a" class="on">1 Audio</button><button data-t="s">2 Style</button><button data-t="n">3 Animation</button></div>'
  +'<div class="pn on" data-p="a"><label>Kis clip ke captions?</label><select id="acL">'+vids.map(v=>'<option value="'+v.id+'"'+(v.id===L.id?' selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>'
- +'<label>Words kaise milenge?</label><div class="chs" id="acM"><button data-m="ai" class="'+(S.mode==='ai'?'on':'')+'">🤖 AI se (Gemini key)</button><button data-m="script" class="'+(S.mode==='script'?'on':'')+'">📝 Script paste (no key)</button></div>'
- +'<div id="acAi" style="display:'+(S.mode==='ai'?'block':'none')+'"><label>Bhasha</label><select id="acLg">'+LANG.map(l=>'<option value="'+l[0]+'"'+(S.lang===l[0]?' selected':'')+'>'+l[1]+'</option>').join('')+'</select><div id="acK">'+(key?'<div class="ck">🔑 Key saved ✓ <button id="acKc" style="margin-left:auto;padding:3px 8px;font-size:11px">Badlo</button></div>':'<label>Gemini API key (ek baar daalo, save ho jayegi)</label><input id="acKi" type="password" placeholder="AIza..." autocomplete="off">')+'</div></div>'
+ +'<label>Words kaise milenge?</label><div class="chs" id="acM"><button data-m="ai" class="'+(S.mode==='ai'?'on':'')+'">🤖 AI se (Gemini/Groq key)</button><button data-m="script" class="'+(S.mode==='script'?'on':'')+'">📝 Script paste (no key)</button></div>'
+ +'<div id="acAi" style="display:'+(S.mode==='ai'?'block':'none')+'"><label>Bhasha</label><select id="acLg">'+LANG.map(l=>'<option value="'+l[0]+'"'+(S.lang===l[0]?' selected':'')+'>'+l[1]+'</option>').join('')+'</select><div id="acK">'+(key?'<div class="ck">🔑 Key saved ✓ <button id="acKc" style="margin-left:auto;padding:3px 8px;font-size:11px">Badlo</button></div>':'<label>Gemini API key (ek baar daalo, save ho jayegi)</label><input id="acKi" type="password" placeholder="AIza..." autocomplete="off">')+'</div>'+'<label>Groq API key (optional · Gemini busy ho to ye chalega)</label><input id="acGq" type="password" value="'+esc(LS('miko_groq_key')||'')+'" placeholder="gsk_..." autocomplete="off">'+'</div>'
  +'<div id="acSc" style="display:'+(S.mode==='script'?'block':'none')+'"><label>Jo bola hai wo likho (words awaaz ke saath apne aap sync honge)</label><textarea id="acT" placeholder="Yahan speech ka text paste karo..."></textarea></div>'
  +'<label>Timing nudge: <b id="acNv">'+S.nudge.toFixed(2)+'</b>s (captions jaldi/der se lage to)</label><input type="range" id="acN" min="-0.5" max="0.5" step="0.05" value="'+S.nudge+'" style="width:100%"></div>'
  +'<div class="pn" data-p="s"><label>Ek baar me kitne words?</label><div class="chs" id="acG">'+[1,2,3,4,5].map(n=>'<button data-n="'+n+'" class="'+(S.n===n?'on':'')+'">'+n+'</button>').join('')+'</div>'
@@ -2583,7 +2629,7 @@ A.open=function(){
 async function go(){
  if(busy)return;const L=curLayer();if(!L)return;
  S.lang=$('#acLg').value;S.pos=$('#acP').value;S.anim=$('#acAn').value;S.act=$('#acA').checked;S.kw=$('#acW').checked;S.build=$('#acB').checked;S.pop=$('#acPo').checked;
- const ki=$('#acKi');if(ki&&ki.value.trim())LS('miko_gem_key',ki.value.trim());save();
+ const ki=$('#acKi');if(ki&&ki.value.trim())LS('miko_gem_key',ki.value.trim());const gq=$('#acGq');if(gq)LS('miko_groq_key',gq.value.trim());save();
  const st=$('#acSs'),pr=$('#acPr'),btn=$('#acGo');const bot=$('#acBot'),pc=$('#acPc');let P=0,tgt=0,cr=null;const setS=s=>{if(bot)bot.dataset.s=s};
  const setP=p=>{P=p;pr.style.width=p+'%';pc.textContent=Math.round(p)+'%'};
  const creep=(to)=>{clearInterval(cr);tgt=to;cr=setInterval(()=>{if(P<tgt)setP(Math.min(tgt,P+(tgt-P)*.06+.15))},250)};
@@ -3356,7 +3402,7 @@ function build(){
  root.addEventListener('input',onInput);root.addEventListener('click',onClick)}
 function say(t,p,state){const e=$('#sgBt');if(e)e.textContent=t;if(p!=null){$('#sgPb').style.width=p+'%';$('#sgPc').textContent=Math.round(p)+'%'}if(state)bot.dataset.s=state}
 function panelL(){
- const k=LS('miko_gem_key')||'',keyRow=(S.engine==='gemini'||true)?'<h5>Gemini key '+(k?'✓':'(zaroori nahi, par behtar scenes ke liye)')+'</h5><input type="password" id="sgK" placeholder="Gemini API key" value="'+esc(k)+'">':'';
+ const k=LS('miko_gem_key')||'',keyRow='<h5>Gemini key '+(k?'✓':'(zaroori nahi, par behtar scenes ke liye)')+'</h5><input type="password" id="sgK" placeholder="Gemini API key" value="'+esc(k)+'"><h5>Groq key '+(LS('miko_groq_key')?'✓':'(optional)')+'</h5><input type="password" id="sgG" placeholder="gsk_... (Gemini busy ho to ye chalega)" value="'+esc(LS('miko_groq_key')||'')+'">';
  $('#sgL').innerHTML='<h5>📖 Kahani ya idea (Hindi / Hinglish / English)</h5><textarea id="sgS" rows="7" placeholder="Jaise: Ek chhota ladka apne robot dost ke saath barf ke pahaad par ek khoye hue taare ko dhundhne jata hai...">'+esc(S.story)+'</textarea>'
  +'<div class="row"><span>Scenes</span><input type="range" id="sgN" min="3" max="12" value="'+S.n+'"><i id="sgNv">'+S.n+'</i></div>'
  +'<div class="row"><span>Har scene</span><input type="range" id="sgD" min="0" max="10" value="'+S.dur+'"><i id="sgDv">'+(S.dur?S.dur+'s':'auto')+'</i></div>'
@@ -3382,7 +3428,7 @@ function onInput(e){
  else if(id==='sgN'){S.n=+t.value;$('#sgNv').textContent=S.n;saveSet()}
  else if(id==='sgD'){S.dur=+t.value;$('#sgDv').textContent=S.dur?S.dur+'s':'auto';saveSet()}
  else if(id==='sgE'){S.engine=t.value;saveSet();panelL()}
- else if(id==='sgK'){LS('miko_gem_key',t.value.trim())}
+ else if(id==='sgK'){LS('miko_gem_key',t.value.trim())}else if(id==='sgG'){LS('miko_groq_key',t.value.trim())}
  else if(id==='sgCp'){S.caps=t.checked;saveSet()}else if(id==='sgKb'){S.kb=t.checked;saveSet()}
  else if(t.dataset&&t.dataset.f){const i=+t.closest('.cd').dataset.i;S.scenes[i][t.dataset.f]=t.value}}
 function onClick(e){
@@ -3405,14 +3451,15 @@ async function plan(){
  say('📖 Kahani padh raha hu...',8,'listen');
  try{
   const key=LS('miko_gem_key')||'',model=LS('miko_gem_model')||'gemini-3.8-flash';let sc=null;
-  if(key){
-   say('🧠 Gemini se scenes bana raha hu...',25,'think');
+  const hasG=!!(AIEDIT.h.gqKey&&AIEDIT.h.gqKey());
+  if(key||hasG){
+   say('🧠 AI se scenes bana raha hu...',25,'think');
    AIEDIT.h.onNote=m=>say('🧠 '+m,null,'think');
    const q='You are a storyboard artist for a short vertical video. Story or idea (any language):\n"""'+txt+'"""\nBreak it into exactly '+S.n+' scenes in order (expand a short idea into a complete little story with a beginning, middle and end). Reply as JSON: {"style":"one English paragraph: the main characters with consistent visual details (age, hair, clothes, colors) and the setting, to keep every picture consistent","scenes":[{"caption":"short narration line shown on screen, in the SAME language/script as the story, max 14 words","prompt":"detailed English image prompt for this scene: who, action, place, mood, lighting, camera angle; no text in the image"}]}';
    const j=await AIEDIT.h.gem(key,model,[{text:q}],.8);
    if(j&&Array.isArray(j.scenes)&&j.scenes.length){S.bible=String(j.style||'');sc=j.scenes.slice(0,S.n).map(x=>({cap:String(x.caption||''),prompt:String(x.prompt||x.caption||'')}))}
   }
-  if(!sc){sc=localPlan(txt,S.n);if(!key)say('Gemini key nahi hai, isliye kahani ko seedha todkar scenes banaye. Behtar scenes ke liye key daalo.',60,'think');await sleep(600)}
+  if(!sc){sc=localPlan(txt,S.n);if(!key&&!hasG)say('Gemini/Groq key nahi hai, isliye kahani ko seedha todkar scenes banaye. Behtar scenes ke liye key daalo.',60,'think');await sleep(600)}
   S.scenes=sc.map((x,i)=>({cap:x.cap,prompt:x.prompt,blob:null,url:null,st:'',seed:Math.floor(Math.random()*1e6)}));
   say('✅ '+S.scenes.length+' scenes ready. Caption ya description badal sakte ho, phir "Saari photos banao" dabao.',100,'happy');
  }catch(e){say('😟 '+(e&&e.message||e),0,'sad')}
@@ -3470,7 +3517,7 @@ async function genOne(i){
  const s=S.scenes[i];s.st='gen';s.err='';cards();
  let ref=null;const first=S.scenes.find(x=>x.blob);if(first&&S.engine==='gemini'&&first!==s){try{ref=await refB64(first.blob)}catch(e){}}
  try{
-  const raw=S.engine==='gemini'?await genGemini(s,ref):await genPoll(s);
+  let raw;if(S.engine==='gemini'){try{raw=await genGemini(s,ref)}catch(ge){say('⚠ Gemini photo nahi bana paaya ('+String(ge.message).slice(0,50)+'). Free Pollinations se bana raha hu...',null,'think');S.engine='poll';try{panelL()}catch(e){}raw=await genPoll(s)}}else raw=await genPoll(s);
   s.blob=await normalize(raw);if(s.url)URL.revokeObjectURL(s.url);s.url=URL.createObjectURL(s.blob);s.st='ok'}
  catch(e){s.st='fail';s.err=(e&&e.message||String(e)).slice(0,120);throw e}
  finally{cards()}}
@@ -3636,4 +3683,4 @@ refresh();
 
 </script>
 </body></html>
-<!-- build 1796726602 -->
+<!-- build 1796749452 -->
