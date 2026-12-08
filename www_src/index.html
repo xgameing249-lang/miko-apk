@@ -1773,7 +1773,7 @@ function setBot(state,text,step){
  const b=$('#aiBub');if(b&&text!=null)b.textContent=text;
  if(step!=null)document.querySelectorAll('#aiPr i').forEach((e,i)=>e.classList.toggle('on',i<step))}
 const maskKey=k=>k?'••••'+k.slice(-4):'';
-function savedKey(){return LS('miko_gem_key')||''}
+function savedKey(){return (LS('miko_gem_key')||'').replace(/\s+/g,'')}
 
 A.open=function(){
  const L=pickVideo(),key=savedKey(),model=LS('miko_gem_model')||DEFMODEL,col=LS('miko_bot_col')||BOTCOL[0];
@@ -1885,28 +1885,37 @@ const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const busyErr=e=>e&&e.busy;
 const note=m=>{if(A.h&&A.h.onNote)A.h.onNote(m);else if(window.ED&&ED.toast)ED.toast(m)};
 async function gem(key,model,parts,temp){
- const FB=['gemini-2.5-flash','gemini-2.0-flash','gemini-2.5-flash-lite'];
- const list=[model].concat(FB.filter(m=>m!==model));let last=null;
+ key=String(key||'').replace(/\s+/g,'');if(!key)throw new Error('Gemini key daalo');
+ const FB=['gemini-2.5-flash','gemini-2.0-flash','gemini-2.5-flash-lite'],good=LS('miko_gem_ok');
+ let list=[model].concat(FB);if(good)list.unshift(good);list=list.filter((m,i)=>m&&list.indexOf(m)===i);
+ let last=null,quota=0;
  for(let mi=0;mi<list.length;mi++){
   const m=list[mi],tries=mi===0?3:1;
   for(let k=0;k<tries;k++){
-   try{const r=await gem1(key,m,parts,temp);if(mi>0)note('Model '+m+' se ho gaya');return r}
-   catch(e){last=e;if(!busyErr(e))throw e;
-    if(k<tries-1){note('Gemini busy hai, '+(k+1)*3+' sec me dobara try karta hu...');await new Promise(r=>setTimeout(r,(k+1)*3000))}}}
+   try{const r=await gem1(key,m,parts,temp);LS('miko_gem_ok',m);if(mi>0)note('Model '+m+' se ho gaya');return r}
+   catch(e){last=e;if(e.skip)break;if(e.quota){quota++;break}if(!busyErr(e))throw e;
+    if(k<tries-1){note('Gemini busy/net slow, '+(k+1)*3+' sec me dobara try...');await new Promise(r=>setTimeout(r,(k+1)*3000))}}}
   if(mi<list.length-1)note('Dusra model try kar raha hu: '+list[mi+1])}
- throw new Error('Gemini abhi bahut busy hai (sab models). 1-2 minute baad dobara dabao.')}
+ if(quota>=list.length-0&&last&&last.quota)throw new Error('Gemini ki free limit khatam (quota). Kuch der / kal try karo ya nayi key lagao.');
+ if(last&&last.net)throw new Error('Internet ya Gemini tak pahunch nahi paaya. Net check karke dobara dabao.');
+ throw new Error('Gemini abhi busy hai (sab models). 1-2 minute baad dobara dabao.')}
 async function gem1(key,model,parts,temp){
- const r=await fetch(API+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-  body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:temp==null?.3:temp,responseMimeType:'application/json'}})});
+ const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);let r;
+ try{r=await fetch(API+encodeURIComponent(model)+':generateContent',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{temperature:temp==null?.3:temp,responseMimeType:'application/json'}})})}
+ catch(err){clearTimeout(to);const e=new Error(ac.signal.aborted?'Gemini ne time par jawab nahi diya':'Network error');e.busy=true;e.net=true;throw e}
+ clearTimeout(to);
  let j=null;try{j=await r.json()}catch(e){}
  if(!r.ok){const m=(j&&j.error&&j.error.message)||('HTTP '+r.status);
-  if(r.status===400&&/API key/i.test(m))throw new Error('API key galat hai');
-  if(r.status===403||r.status===401)throw new Error('Key allowed nahi: '+m);
-  if(r.status===404||r.status===429||r.status>=500||/high demand|overloaded|unavailable/i.test(m)){const e=new Error(m);e.busy=true;throw e}
+  if(r.status===400&&/API key/i.test(m))throw new Error('API key galat hai. Key dobara copy karke daalo (bina space ke).');
+  if(r.status===403||r.status===401)throw new Error('Key allowed nahi hai: '+m);
+  if(r.status===404){const e=new Error(m);e.skip=true;e.busy=true;throw e}
+  if(r.status===429||/RESOURCE_EXHAUSTED|quota/i.test(m)){const e=new Error(m);e.quota=true;throw e}
+  if(r.status>=500||/high demand|overloaded|unavailable/i.test(m)){const e=new Error(m);e.busy=true;throw e}
   throw new Error(m)}
  const t=j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts&&j.candidates[0].content.parts.map(p=>p.text||'').join('');
- if(!t)throw new Error('AI ne jawab nahi diya (shayad content block hua)');
- return parseJSON(t)}
+ if(!t){const e=new Error('AI ne jawab nahi diya (shayad content block hua)');e.busy=true;throw e}
+ try{return parseJSON(t)}catch(pe){pe.busy=true;throw pe}}
 function parseJSON(t){
  t=t.trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
  try{return JSON.parse(t)}catch(e){}
@@ -3419,7 +3428,7 @@ const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>re
 async function refB64(blob){const bm=await createImageBitmap(blob),s=Math.min(1,512/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return (await b64(await new Promise(r=>c.toBlob(r,'image/jpeg',.8))))}
 const GIMG=['gemini-2.5-flash-image','gemini-2.5-flash-image-preview','gemini-2.0-flash-preview-image-generation'];
 async function genGemini(s,ref){
- const key=LS('miko_gem_key')||'';if(!key)throw new Error('Gemini key daalo (ya Pollinations chuno)');
+ const key=(LS('miko_gem_key')||'').replace(/\s+/g,'');if(!key)throw new Error('Gemini key daalo (ya Pollinations chuno)');
  const parts=[];
  if(ref){parts.push({text:'Keep exactly the same characters (faces, hair, clothes) and the same art style as in this reference picture.'});parts.push({inline_data:{mime_type:'image/jpeg',data:ref}})}
  parts.push({text:'Create a '+ratio()+' illustration for the next scene of a story: '+fullPrompt(s)});
@@ -3427,7 +3436,8 @@ async function genGemini(s,ref){
  for(const m of GIMG){
   for(const withCfg of [true,false]){
    const gc={responseModalities:['TEXT','IMAGE']};if(withCfg)gc.imageConfig={aspectRatio:ratio()};
-   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:gc})});
+   const go=()=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:gc})});
+   let r;try{r=await go();if(r.status>=500||r.status===503){await new Promise(z=>setTimeout(z,3000));r=await go()}}catch(ne){await new Promise(z=>setTimeout(z,3000));try{r=await go()}catch(ne2){throw new Error('Internet ya Gemini tak pahunch nahi paaya. Net check karo ya Pollinations chuno')}}
    let j=null;try{j=await r.json()}catch(e){}
    if(r.ok){
     const ps=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
@@ -3626,4 +3636,4 @@ refresh();
 
 </script>
 </body></html>
-<!-- build v18 1796724001 -->
+<!-- build 1796726602 -->
