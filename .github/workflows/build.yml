@@ -31,6 +31,12 @@ jobs:
           npx cap add android
           npx @capacitor/assets generate --android --assetPath resources
           npx cap sync android
+      - name: Add gallery save plugin
+        run: |
+          D=android/app/src/main/java/com/cvstudio/mikoai
+          mkdir -p $D
+          cp native/MikoGalleryPlugin.java $D/MikoGalleryPlugin.java
+          cp native/MainActivity.java $D/MainActivity.java
       - name: Patch Android (landscape, fullscreen, version)
         run: |
           M=android/app/src/main/AndroidManifest.xml

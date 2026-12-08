@@ -110,7 +110,15 @@ document.addEventListener('click',function(e){
  _f(a.href).then(function(r){return r.blob()}).then(b64).then(function(data){
   return P.Filesystem.writeFile({path:name,data:data,directory:'CACHE'});
  }).then(function(res){
-  return P.Share.share({title:name,text:'MIKO AI export',url:res.uri,dialogTitle:'Save / Share'});
+  var ext=(name.split('.').pop()||'').toLowerCase();
+  var mime={mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',wav:'audio/wav',mp3:'audio/mpeg',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg'}[ext]||'application/octet-stream';
+  var share=function(){return P.Share.share({title:name,text:'MIKO AI export',url:res.uri,dialogTitle:'Save / Share'})};
+  if(P.MikoGallery&&P.MikoGallery.save){
+   return P.MikoGallery.save({path:res.uri,name:name,mime:mime}).then(function(r){
+    toast('✅ Phone me save ho gaya: '+(r&&r.folder||'Gallery'));
+   },function(e){toast('Gallery save nahi hua, Share se save karo');return share()});
+  }
+  return share();
  }).catch(function(err){
   if(err&&/cancel/i.test(String(err.message||err)))return;
   toast('Save fail: '+(err&&err.message||err));
